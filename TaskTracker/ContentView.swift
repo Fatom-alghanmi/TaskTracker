@@ -1,86 +1,69 @@
-//
-//  ContentView.swift
-//  TaskTracker
-//
-//  Created by Fatom on 2025-10-15.
-//
-
 import SwiftUI
 import CoreData
 
 struct ContentView: View {
     @Environment(\.managedObjectContext) private var viewContext
-
     @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \Item.timestamp, ascending: true)],
-        animation: .default)
-    private var items: FetchedResults<Item>
-
+        sortDescriptors: [NSSortDescriptor(keyPath: \Task.createdAt, ascending: false)],
+        animation: .default
+    )
+    private var tasks: FetchedResults<Task>
+    
+    @State private var newTaskTitle = ""
+    
     var body: some View {
-        NavigationView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp!, formatter: itemFormatter)")
-                    } label: {
-                        Text(item.timestamp!, formatter: itemFormatter)
+        NavigationStack {
+            VStack {
+                HStack {
+                    TextField("New task...", text: $newTaskTitle)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Add") {
+                        addTask()
                     }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newTaskTitle.isEmpty)
                 }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
+                .padding()
+                
+                List {
+                    ForEach(tasks) { task in
+                        Text(task.title ?? "")
                     }
+                    .onDelete(perform: deleteTasks)
                 }
+                .listStyle(.insetGrouped)
             }
-            Text("Select an item")
+            .navigationTitle("Task Tracker")
         }
     }
-
-    private func addItem() {
+    
+    private func addTask() {
         withAnimation {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
-
+            let task = Task(context: viewContext)
+            task.title = newTaskTitle
+            task.createdAt = Date()
+            do {
+                try viewContext.save()
+                newTaskTitle = ""
+            } catch {
+                print("Error saving: \(error.localizedDescription)")
+            }
+        }
+    }
+    
+    private func deleteTasks(offsets: IndexSet) {
+        withAnimation {
+            offsets.map { tasks[$0] }.forEach(viewContext.delete)
             do {
                 try viewContext.save()
             } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            offsets.map { items[$0] }.forEach(viewContext.delete)
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
+                print("Error deleting: \(error.localizedDescription)")
             }
         }
     }
 }
 
-private let itemFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.dateStyle = .short
-    formatter.timeStyle = .medium
-    return formatter
-}()
-
 #Preview {
-    ContentView().environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
+    ContentView()
+        .environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
 }
